@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🔬 Advanced 3D Multiscience Lab</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    font-family: 'Poppins', sans-serif;
+    background-color: #000;
+    color: white;
+  }
+  #infoPanel {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgba(0,0,0,0.7);
+    padding: 15px;
+    border-radius: 10px;
+    width: 280px;
+    border: 1px solid #00e676;
+  }
+  #infoPanel h2 {
+    margin-top: 0;
+    color: #00e676;
+  }
+  #infoPanel ul {
+    padding-left: 20px;
+  }
+  #backBtn {
+    display:none;
+    margin-top:10px;
+    background:#00e676;
+    border:none;
+    padding:6px 10px;
+    border-radius:8px;
+    color:#000;
+    font-weight:bold;
+    cursor:pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="infoPanel">
+  <h2>🔬 3D Multiscience Lab</h2>
+  <p>Explore interactive science zones:</p>
+  <ul>
+    <li>⚗️ Chemistry Station</li>
+    <li>⚡ Physics Station</li>
+    <li>🧬 Biology Station</li>
+    <li>🌍 Earth Science Station</li>
+  </ul>
+  <p>Click a glowing orb to enter a lab!</p>
+  <button id="backBtn" onclick="exitStation()">← Back to Main Lab</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+let scene, camera, renderer, controls, raycaster, mouse;
+const stations = [];
+let inStation = false;
+let currentStation = null;
+let subObjects = [];
+
+init();
+animate();
+
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x000000);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+  camera.position.set(0, 2, 8);
+
+  renderer = new THREE.WebGLRenderer({antialias: true});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+  scene.add(ambientLight);
+  const pointLight = new THREE.PointLight(0xffffff, 1.5, 50);
+  pointLight.position.set(0, 5, 5);
+  scene.add(pointLight);
+
+  const floorGeometry = new THREE.PlaneGeometry(50, 50);
+  const floorMaterial = new THREE.MeshStandardMaterial({color: 0x111111});
+  const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  createStation("Chemistry", 0x00e676, -4, 1, 0);
+  createStation("Physics", 0x2979ff, 4, 1, 0);
+  createStation("Biology", 0xffeb3b, 0, 1, -4);
+  createStation("Earth", 0xff5722, 0, 1, 4);
+
+  raycaster = new THREE.Raycaster();
+  mouse = new THREE.Vector2();
+
+  window.addEventListener('resize', onWindowResize);
+  window.addEventListener('click', onMouseClick);
+}
+
+function createStation(name, color, x, y, z) {
+  const glowMaterial = new THREE.MeshStandardMaterial({
+    color, emissive: color, emissiveIntensity: 1.2, roughness: 0.3
+  });
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.8, 32, 32), glowMaterial);
+  sphere.position.set(x, y, z);
+  sphere.castShadow = true;
+  sphere.userData = { name };
+  scene.add(sphere);
+  stations.push(sphere);
+
+  const haloGeometry = new THREE.SphereGeometry(1.2, 32, 32);
+  const haloMaterial = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2 });
+  const halo = new THREE.Mesh(haloGeometry, haloMaterial);
+  halo.position.copy(sphere.position);
+  sphere.add(halo);
+}
+
+function onMouseClick(event) {
+  if (inStation) return;
+  mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(stations);
+  if (intersects.length > 0) {
+    const station = intersects[0].object.userData.name;
+    enterStation(station);
+  }
+}
+
+function enterStation(station) {
+  inStation = true;
+  currentStation = station;
+  document.getElementById("backBtn").style.display = "block";
+
+  stations.forEach(s => s.visible = false);
+  scene.background = new THREE.Color(0x000000);
+
+  const infoPanel = document.getElementById('infoPanel');
+  let info = "";
+  switch(station) {
+    case "Chemistry":
+      info = "⚗️ Chemistry Lab: Virtual beakers with glowing liquid! Click to mix chemicals.";
+      createChemistryScene();
+      break;
+    case "Physics":
+      info = "⚡ Physics Lab: Observe rotating gyroscopes and gravity motion.";
+      createPhysicsScene();
+      break;
+    case "Biology":
+      info = "🧬 Biology Lab: Watch an animated DNA double helix structure.";
+      createBiologyScene();
+      break;
+    case "Earth":
+      info = "🌍 Earth Science Lab: View Earth's layers and atmosphere glow.";
+      createEarthScene();
+      break;
+  }
+  infoPanel.innerHTML = `<h2>${station} Lab</h2><p>${info}</p><button id="backBtn" onclick="exitStation()">← Back to Main Lab</button>`;
+}
+
+function exitStation() {
+  inStation = false;
+  currentStation = null;
+  subObjects.forEach(o => scene.remove(o));
+  subObjects = [];
+  document.getElementById("backBtn").style.display = "none";
+  const infoPanel = document.getElementById('infoPanel');
+  infoPanel.innerHTML = `
+    <h2>🔬 3D Multiscience Lab</h2>
+    <p>Explore interactive science zones:</p>
+    <ul>
+      <li>⚗️ Chemistry Station</li>
+      <li>⚡ Physics Station</li>
+      <li>🧬 Biology Station</li>
+      <li>🌍 Earth Science Station</li>
+    </ul>
+    <p>Click a glowing orb to enter a lab!</p>
+  `;
+  stations.forEach(s => s.visible = true);
+}
+
+function createChemistryScene() {
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color:0x00ffff, transparent:true, opacity:0.4, roughness:0.1, transmission:0.9
+  });
+  for (let i=0; i<3; i++) {
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,1.2,32), glassMat);
+    cyl.position.set(i-1, 0.6, 0);
+    scene.add(cyl);
+    subObjects.push(cyl);
+  }
+}
+
+function createPhysicsScene() {
+  for (let i=-2;i<=2;i++) {
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6,0.6,0.6),
+      new THREE.MeshStandardMaterial({color:0x2979ff, metalness:0.4, roughness:0.3})
+    );
+    box.position.set(i*1.2, Math.abs(i)*0.3, 0);
+    scene.add(box);
+    subObjects.push(box);
+  }
+}
+
+function createBiologyScene() {
+  const matA = new THREE.MeshStandardMaterial({color:0xff3399});
+  const matB = new THREE.MeshStandardMaterial({color:0x33ff99});
+  for (let i=0;i<40;i++){
+    const angle = i * 0.4;
+    const x1 = Math.sin(angle)*0.5, x2 = -Math.sin(angle)*0.5;
+    const y = i*0.08 - 1.6;
+    const z1 = Math.cos(angle)*0.5, z2 = -Math.cos(angle)*0.5;
+    const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.07,16,16), matA);
+    const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.07,16,16), matB);
+    s1.position.set(x1,y,z1); s2.position.set(x2,y,z2);
+    scene.add(s1); scene.add(s2);
+    subObjects.push(s1,s2);
+  }
+}
+
+function createEarthScene() {
+  const earth = new THREE.Mesh(
+    new THREE.SphereGeometry(1.5,64,64),
+    new THREE.MeshStandardMaterial({color:0x2266ff, roughness:0.4, metalness:0.1})
+  );
+  scene.add(earth);
+  subObjects.push(earth);
+
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(1.55,64,64),
+    new THREE.MeshBasicMaterial({color:0x00aaff, transparent:true, opacity:0.2})
+  );
+  scene.add(glow);
+  subObjects.push(glow);
+}
+
+function onWindowResize() {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+
+  stations.forEach(s=>{
+    if (!inStation) {
+      s.rotation.y += 0.01;
+      s.position.y = 1 + Math.sin(Date.now()*0.002 + s.position.x)*0.2;
+    }
+  });
+
+  if (inStation && currentStation === "Physics") {
+    subObjects.forEach((b,i)=> b.rotation.y += 0.03 + i*0.002);
+  }
+  if (inStation && currentStation === "Biology") {
+    subObjects.forEach((m,i)=> m.rotation.y += 0.01);
+  }
+  if (inStation && currentStation === "Earth") {
+    subObjects.forEach((m,i)=> m.rotation.y += 0.002);
+  }
+
+  renderer.render(scene, camera);
+}
+</script>
+</body>
+</html>
